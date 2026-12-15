@@ -690,22 +690,23 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 180px;
-            background: #ffffff;
+            min-height: 150px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(0, 243, 255, 0.18);
             border-radius: 12px;
-            padding: 0.75rem;
+            padding: 0.5rem;
         }
         
         .qr-modal-image-wrap img {
             display: block;
             width: 100%;
-            max-width: 260px;
+            max-width: 100%;
             height: auto;
-            border-radius: 6px;
+            border-radius: 8px;
         }
         
         .qr-modal-fallback {
-            color: #333;
+            color: #9fb0d8;
             font-size: 0.82rem;
             line-height: 1.6;
             padding: 1rem;
@@ -2094,14 +2095,14 @@
         <div class="qr-modal-backdrop" id="qr-modal-backdrop"></div>
         <div class="qr-modal-box" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
             <button class="qr-modal-close" id="qr-modal-close" type="button" aria-label="关闭二维码弹窗">×</button>
-            <h3 class="qr-modal-title" id="qr-modal-title">扫码打开 / 分享本页</h3>
+            <h3 class="qr-modal-title" id="qr-modal-title">分享本页</h3>
             <div class="qr-modal-image-wrap">
-                <img id="qr-modal-image" src="二维码.png" alt="本页分享二维码">
+                <img id="qr-modal-image" src="绿洲分享图.jpg" alt="绿洲纪念分享图">
                 <p class="qr-modal-fallback" id="qr-modal-fallback" hidden>
-                    没有找到二维码图片：请把二维码命名为「二维码.png」或「qr.png」，放在与本文件同一目录下。
+                    没有找到分享图：请把「绿洲分享图.jpg」放在与本文件同一目录下。
                 </p>
             </div>
-            <p class="qr-modal-hint">用微信或手机相机扫一扫即可打开本页</p>
+            <p class="qr-modal-hint">长按或右键保存这张图，也可以复制本页链接分享给朋友</p>
             <button class="task-button primary qr-modal-download" id="download-card" type="button">
                 <i class="fas fa-download" aria-hidden="true"></i> 另存分享长图（PNG）
             </button>
@@ -3399,11 +3400,18 @@
         }
 
         if (qrImage) {
-            // 先试中文名，再试 qr.png（GitHub 上建议用 ASCII 文件名），都没有才提示
+            // 依次尝试：绿洲分享图.jpg → 二维码.png → qr.png，都没有才提示
+            var qrCandidates = ['绿洲分享图.jpg', '二维码.png', 'qr.png'];
             qrImage.addEventListener('error', function () {
                 var src = qrImage.getAttribute('src') || '';
-                if (src.indexOf('qr.png') === -1) {
-                    qrImage.setAttribute('src', 'qr.png');
+                var idx = qrCandidates.indexOf(src);
+                if (idx === -1) {
+                    qrImage.style.display = 'none';
+                    if (qrFallback) qrFallback.hidden = false;
+                    return;
+                }
+                if (idx < qrCandidates.length - 1) {
+                    qrImage.setAttribute('src', qrCandidates[idx + 1]);
                     return;
                 }
                 qrImage.style.display = 'none';
