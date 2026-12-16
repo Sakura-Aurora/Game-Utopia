@@ -305,6 +305,46 @@
             color: var(--digital-green);
             font-size: 0.8rem;
         }
+
+        /* 说明区的叙事小注 —— 与功能承诺区分开 */
+        .instructions-note {
+            margin-top: 0.9rem;
+            padding-left: 1.5rem;
+            font-size: 0.82rem;
+            line-height: 1.7;
+            color: #8b95b8;
+        }
+
+        /* 把公告日存进日历 */
+        .ics-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: 1rem;
+            margin-left: 1.5rem;
+            padding: 0.62rem 1.15rem;
+            border-radius: 8px;
+            border: 1px solid rgba(0, 243, 255, 0.45);
+            background: rgba(0, 243, 255, 0.08);
+            color: var(--neon-blue);
+            font-size: 0.9rem;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.15s ease;
+        }
+
+        .ics-button:hover {
+            background: rgba(0, 243, 255, 0.18);
+        }
+
+        .ics-button:active {
+            transform: scale(0.98);
+        }
+
+        .ics-button:focus-visible {
+            outline: 2px solid var(--digital-green);
+            outline-offset: 2px;
+        }
         
         /* 游戏界面 */
         .game-interface {
@@ -1736,7 +1776,7 @@
 
             <p class="notice-text notice-text-follow">
                 完整《绿洲》测试服及唯一正式服，将于<span class="highlight">20年后的今天即2045年12月8日</span>另行公告，届时揭晓最终上线日期。<br>
-                倒计时现已开启，请关注下方彩蛋游戏，体验全球玩家共同参与的漫长等待之旅。
+                倒计时现已开启，请关注下方彩蛋游戏，体验这场漫长的等待。
             </p>
         </div>
         <!-- 倒计时 -->
@@ -1769,8 +1809,8 @@
                 全球彩蛋等待游戏
             </h2>
             <p class="egg-game-subtitle">
-                完整绿洲游戏将在2045年12月8日前的某个随机日期发布<br>
-                滑动选择你的猜测日期，锁定选择参与全球等待游戏
+                公告没有给出上线日，只留下一句：2045年12月8日，揭晓答案<br>
+                滑动选择你的猜测日期，锁定它，参与这场漫长的等待
             </p>
             
             <div class="egg-game-content">
@@ -1779,14 +1819,20 @@
                         <i class="fas fa-info-circle" aria-hidden="true"></i>
                         游戏说明
                     </div>
-                    <p>电影《头号玩家》中的绿洲完整游戏将在2025年12月8日至2045年12月8日之间的某个随机日期发布</p>
+                    <p>电影里，没有人知道绿洲哪天上线。公告只写了一句：2045年12月8日，揭晓最终上线日期。</p>
                     <ul class="instructions-list">
                         <li>使用下方滑块选择一个你猜测的发布日期</li>
                         <li>点击"锁定我的选择"按钮提交猜测</li>
-                        <li>查看全球玩家的猜测统计</li>
-                        <li>真正的发布日期将在全球玩家中随机选择一个幸运日期</li>
-                        <li>发布前24小时，会向全球玩家发送加密提示</li>
+                        <li>你的选择只保存在这台设备的浏览器里，仅你可见</li>
+                        <li>答案不是抽出来的：2045年12月8日，公告揭晓</li>
+                        <li>本站不推送任何消息。想不错过，把这一天存进日历</li>
                     </ul>
+                    <p class="instructions-note">
+                        电影里说，揭晓前 24 小时公告栏会出现一条加密讯息——那属于故事，不属于本站的能力。
+                    </p>
+                    <button class="ics-button" id="save-to-calendar" type="button">
+                        <i class="fas fa-calendar-plus" aria-hidden="true"></i> 把 2045年12月8日 存进日历
+                    </button>
                 </div>
                 
                 <div class="game-interface">
@@ -2653,9 +2699,9 @@
                 
                 // 更新消息
                 const messages = [
-                    `你的选择已锁定！绿洲将在 ${formatDate(selectedDate)} 前的某个随机时间发布`,
-                    "全球玩家共同等待中... 当发布日到来时，你会收到加密提示",
-                    "记住：真正的发布日期是随机选择的，你的猜测已加入全球池",
+                    `你的选择已锁定：${formatDate(selectedDate)}。2045年12月8日 公布答案`,
+                    "记下了。本站不会推送任何消息，把这一天存进日历才不会错过",
+                    "记住：答案不是抽的。猜测已保存在这台设备上，换设备或清缓存就没了",
                     "等待期间，请享受现实世界中的隐藏彩蛋"
                 ];
                 
@@ -3106,6 +3152,64 @@
                 });
             }
             
+            // 「把公告日存进日历」：纯前端生成 .ics，不依赖任何服务器
+            const calendarButton = document.getElementById('save-to-calendar');
+            if (calendarButton) {
+                const ICS_LABEL = '<i class="fas fa-calendar-plus" aria-hidden="true"></i> 把 2045年12月8日 存进日历';
+
+                calendarButton.addEventListener('click', function () {
+                    const btn = this;
+                    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+                    const lines = [
+                        'BEGIN:VCALENDAR',
+                        'VERSION:2.0',
+                        'PRODID:-//Oasis Tribute//CN',
+                        'CALSCALE:GREGORIAN',
+                        'METHOD:PUBLISH',
+                        'BEGIN:VEVENT',
+                        'UID:oasis-2045-1208@oasis-tribute',
+                        'DTSTAMP:' + stamp,
+                        'DTSTART:20451208T010000Z',
+                        'DTEND:20451208T020000Z',
+                        'SUMMARY:绿洲最终上线日期公告',
+                        'DESCRIPTION:绿洲公告日 2045-12-08',
+                        'LOCATION:https://sakura-aurora.github.io/Game-Utopia/',
+                        'BEGIN:VALARM',
+                        'TRIGGER:-PT24H',
+                        'ACTION:DISPLAY',
+                        'DESCRIPTION:明天揭晓最终上线日期',
+                        'END:VALARM',
+                        'END:VEVENT',
+                        'END:VCALENDAR'
+                    ];
+
+                    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+                    const href = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = href;
+                    link.download = '绿洲-2045年12月8日-公告日.ics';
+                    document.body.appendChild(link);
+                    link.click();
+
+                    setTimeout(function () {
+                        if (link.parentNode) link.parentNode.removeChild(link);
+                        URL.revokeObjectURL(href);
+                    }, 5000);
+
+                    btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> 已生成，打开就能加入日历';
+                    btn.style.backgroundColor = 'rgba(0, 255, 157, 0.16)';
+                    btn.style.borderColor = 'var(--digital-green)';
+                    btn.style.color = 'var(--digital-green)';
+
+                    setTimeout(function () {
+                        btn.innerHTML = ICS_LABEL;
+                        btn.style.backgroundColor = '';
+                        btn.style.borderColor = '';
+                        btn.style.color = '';
+                    }, 4000);
+                });
+            }
+
             // 分享：微博 / Twitter 真实跳转，微信为真实复制链接（含 file:// 回退方案）
             const shareButtons = {
                 wechat: document.getElementById('share-wechat'),
@@ -3113,7 +3217,7 @@
                 twitter: document.getElementById('share-twitter')
             };
 
-            const SHARE_TEXT = '#绿洲全球等待游戏# 我猜绿洲正式版会在 2045年12月8日 前的某个随机日期上线，你的答案是哪一天？';
+            const SHARE_TEXT = '#绿洲等待游戏# 2045年12月8日，绿洲揭晓最终上线日期。我押上了自己的答案，你押哪天？';
 
             // 轻提示浮层
             function showShareTip(message, isError) {
