@@ -649,13 +649,17 @@
         
         .qr-modal-box {
             position: relative;
-            width: min(420px, 100%);
-            max-height: 88vh;
+            width: min(1000px, 94vw);
+            max-height: 92vh;
             overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
             background: rgba(10, 10, 28, 0.98);
             border: 1px solid rgba(0, 243, 255, 0.45);
             border-radius: 16px;
-            padding: 1.75rem 1.5rem 1.5rem;
+            padding: 2rem 2rem 1.75rem;
             text-align: center;
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 30px rgba(0, 243, 255, 0.15);
         }
@@ -681,47 +685,61 @@
         
         .qr-modal-title {
             font-family: 'Orbitron', monospace, sans-serif;
-            font-size: 1.1rem;
+            font-size: 1.45rem;
             color: var(--neon-blue);
-            margin-bottom: 1.25rem;
+            margin-bottom: 1.5rem;
         }
         
         .qr-modal-image-wrap {
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 150px;
+            width: 100%;
+            min-height: 180px;
             background: rgba(255, 255, 255, 0.04);
             border: 1px solid rgba(0, 243, 255, 0.18);
             border-radius: 12px;
-            padding: 0.5rem;
+            padding: 0.6rem;
         }
         
         .qr-modal-image-wrap img {
             display: block;
-            width: 100%;
+            width: auto;
             max-width: 100%;
+            max-height: 62vh;
             height: auto;
+            margin: 0 auto;
             border-radius: 8px;
         }
         
         .qr-modal-fallback {
             color: #9fb0d8;
-            font-size: 0.82rem;
+            font-size: 0.95rem;
             line-height: 1.6;
             padding: 1rem;
         }
         
+        @media (max-width: 640px) {
+            .qr-modal-box {
+                width: 94vw;
+                padding: 1.5rem 1rem 1.25rem;
+            }
+            .qr-modal-title { font-size: 1.2rem; margin-bottom: 1rem; }
+            .qr-modal-image-wrap img { max-height: 52vh; }
+        }
+
         .qr-modal-hint {
-            margin-top: 1rem;
-            font-size: 0.85rem;
+            margin-top: 1.1rem;
+            font-size: 1rem;
             color: #9fb0d8;
         }
         
         .qr-modal-download {
-            margin-top: 1rem;
+            margin-top: 1.25rem;
             width: 100%;
             flex: none;
+            font-size: 1.05rem;
+            padding: 1rem 1.5rem;
         }
         
         @media (max-width: 600px) {
@@ -2978,6 +2996,8 @@
             const generateKeyButton = document.getElementById('generate-key');
             if (generateKeyButton) {
                 generateKeyButton.addEventListener('click', function() {
+                    // 重复点击时先清掉上一张卡片，避免多张同名 id 叠在一起导致关闭按钮失效
+                    document.querySelectorAll('.key-card-modal').forEach(function (el) { el.remove(); });
                     const keys = [
                         "RP1-2025-CLOUD-ACCESS",
                         "OASIS-WAITING-GAME-2025",
@@ -2998,6 +3018,7 @@
                     
                     // 创建密钥显示卡片
                     const keyCard = document.createElement('div');
+                    keyCard.className = 'key-card-modal';
                     keyCard.style.cssText = `
                         position: fixed;
                         top: 50%;
@@ -3020,7 +3041,7 @@
                         <div style="font-family: 'Orbitron', monospace; font-size: 1.5rem; color: var(--digital-green); margin: 1.5rem 0; padding: 1rem; background-color: rgba(0,0,0,0.5); border-radius: 5px;">${randomKey}</div>
                         <p style="color: #aaaaff; margin-bottom: 1.5rem;">生成时间：${timestamp}</p>
                         <p style="color: #ccccff; font-size: 0.9rem; margin-bottom: 1.5rem;">此密钥为虚拟访问凭证，代表你已获得绿洲"云版本"的进入权限和全球等待游戏参与资格。</p>
-                        <button id="close-key-card" style="background-color: var(--neon-blue); color: black; border: none; padding: 0.8rem 1.5rem; border-radius: 5px; cursor: pointer; font-weight: bold;">关闭</button>
+                        <button class="key-card-close" type="button" style="background-color: var(--neon-blue); color: black; border: none; padding: 0.8rem 1.5rem; border-radius: 5px; cursor: pointer; font-weight: bold;">关闭</button>
                     `;
                     
                     keyCard.setAttribute('role', 'dialog');
@@ -3030,7 +3051,7 @@
                     document.body.appendChild(keyCard);
                     
                     // 关闭按钮事件
-                    const closeButton = document.getElementById('close-key-card');
+                    const closeButton = keyCard.querySelector('.key-card-close');
                     if (closeButton) {
                         closeButton.addEventListener('click', function() {
                             keyCard.remove();
@@ -3051,18 +3072,16 @@
                         }
                     });
                     
-                    // ESC键关闭
-                    document.addEventListener('keydown', function closeOnEscape(e) {
-                        if (e.key === 'Escape' && document.body.contains(keyCard)) {
-                            keyCard.remove();
-                            document.removeEventListener('keydown', closeOnEscape);
-                        }
-                    });
-                    
                     // 聚焦到关闭按钮
                     setTimeout(() => {
                         if (closeButton) closeButton.focus();
                     }, 10);
+                });
+
+                // ESC 关闭密钥卡片（全局只挂一次，避免反复点击堆积监听）
+                document.addEventListener('keydown', function (e) {
+                    if (e.key !== 'Escape') return;
+                    document.querySelectorAll('.key-card-modal').forEach(function (el) { el.remove(); });
                 });
             }
             
