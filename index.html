@@ -1152,13 +1152,34 @@
             font-size: 1.5rem;
         }
         
-        /* 宣言区 */
+        /* 宣言区 —— A+D 方案：玻璃化底板 + 渐变细线 */
         .manifesto-section {
-            background-color: rgba(10, 10, 24, 0.8);
-            border-top: 2px solid var(--neon-pink);
-            border-bottom: 2px solid var(--neon-pink);
+            position: relative;
+            background-color: rgba(10, 10, 24, 0.18);
+            -webkit-backdrop-filter: blur(4px);
+            backdrop-filter: blur(4px);
             padding: 4rem 2rem;
             margin: 3rem 0;
+        }
+
+        /* 上下各一条 1px 渐变线：中段亮、两端淡出，替代原来的 2px 实线 */
+        .manifesto-section::before,
+        .manifesto-section::after {
+            content: '';
+            position: absolute;
+            left: 9%;
+            right: 9%;
+            height: 1px;
+            pointer-events: none;
+            background: linear-gradient(90deg, transparent, rgba(255, 0, 255, 0.75), transparent);
+        }
+
+        .manifesto-section::before {
+            top: 0;
+        }
+
+        .manifesto-section::after {
+            bottom: 0;
         }
         
         .manifesto-text {
