@@ -2236,6 +2236,7 @@
     <script>
         // 页面加载时执行
         document.addEventListener('DOMContentLoaded', function() {
+            'use strict';
             // 向控制台输出友好信息（元时间戳）
             console.log(
                 `%c🎮 绿洲"云上线"纪念门户 %c\n` +
@@ -2355,111 +2356,117 @@
         function createMatrixRain() {
             const matrixRain = document.getElementById('matrix-rain');
             if (!matrixRain) return;
-            
-            // 检查Canvas支持
+
             if (!window.HTMLCanvasElement) {
                 matrixRain.style.display = 'none';
                 return;
             }
-            
+
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            
+
             if (!ctx) {
                 matrixRain.style.display = 'none';
                 return;
             }
-            
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-            matrixRain.appendChild(canvas);
-            
-            // 调整画布大小
-            let resizeTimeout;
-            window.addEventListener('resize', function() {
-                clearTimeout(resizeTimeout);
-                resizeTimeout = setTimeout(() => {
-                    canvas.width = window.innerWidth;
-                    canvas.height = window.innerHeight;
-                }, 250);
-            });
-            
-            // 矩阵雨字符
+
             const chars = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
             const charArray = chars.split("");
             const fontSize = 14;
-            const columns = Math.floor(canvas.width / fontSize);
-            const drops = [];
-            
-            // 初始化雨滴
-            for (let i = 0; i < columns; i++) {
-                drops[i] = Math.random() * -100; // 随机起始位置
+            const MAX_DPR = 2;
+
+            let cssW = 0;
+            let cssH = 0;
+            let drops = [];
+
+            // 按设备像素比放大画布，再把坐标归一化回 CSS 像素：
+            // 高分屏不再发虚，且列数按 CSS 宽度算，窗口缩放后能重建
+            function resizeCanvas() {
+                const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+                cssW = window.innerWidth;
+                cssH = window.innerHeight;
+
+                canvas.width = Math.floor(cssW * dpr);
+                canvas.height = Math.floor(cssH * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                const columns = Math.max(1, Math.floor(cssW / fontSize));
+                const next = new Array(columns);
+                for (let i = 0; i < columns; i++) {
+                    next[i] = typeof drops[i] === 'number' ? drops[i] : Math.random() * -100;
+                }
+                drops = next;
             }
-            
+
+            resizeCanvas();
+            matrixRain.appendChild(canvas);
+
+            let resizeTimeout;
+            window.addEventListener('resize', function () {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(resizeCanvas, 250);
+            });
+
             // 性能检测标志
             let frameRate = 60;
             let lastFrameTime = performance.now();
             let frameCount = 0;
-            
-            // 绘制矩阵雨
+
             function drawMatrixRain() {
-                // 计算帧率
                 const now = performance.now();
                 frameCount++;
-                
+
                 if (now - lastFrameTime >= 1000) {
                     frameRate = frameCount;
                     frameCount = 0;
                     lastFrameTime = now;
                 }
-                
-                // 根据帧率调整效果强度
+
                 const intensity = frameRate < 30 ? 0.02 : 0.04;
-                
-                // 半透明黑色背景，产生拖尾效果
+
                 ctx.fillStyle = `rgba(10, 10, 24, ${intensity})`;
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                
+                ctx.fillRect(0, 0, cssW, cssH);
+
                 ctx.fillStyle = "#00ff41";
                 ctx.font = `${fontSize}px monospace`;
-                
-                // 根据性能调整密度
+
                 const density = frameRate < 30 ? 0.5 : 1;
-                
+
                 for (let i = 0; i < drops.length; i++) {
-                    // 根据密度跳过一些列
                     if (Math.random() > density) continue;
-                    
-                    // 随机字符
+
                     const text = charArray[Math.floor(Math.random() * charArray.length)];
-                    
-                    // 绘制字符
                     ctx.fillText(text, i * fontSize, drops[i] * fontSize);
-                    
-                    // 重置雨滴
-                    if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+
+                    if (drops[i] * fontSize > cssH && Math.random() > 0.975) {
                         drops[i] = 0;
                     }
-                    
+
                     drops[i]++;
                 }
             }
-            
-            // 动画循环
-            let animationId;
+
+            let animationId = null;
             function animate() {
                 drawMatrixRain();
                 animationId = requestAnimationFrame(animate);
             }
-            
-            // 开始动画
+
+            // 系统开启「减少动态效果」时只静态画一帧，不跑循环
+            if (prefersReducedMotion()) {
+                drawMatrixRain();
+                return;
+            }
+
             animate();
-            
-            // 页面隐藏时暂停动画以节省性能
-            document.addEventListener('visibilitychange', function() {
+
+            document.addEventListener('visibilitychange', function () {
                 if (document.hidden) {
-                    cancelAnimationFrame(animationId);
-                } else {
+                    if (animationId !== null) {
+                        cancelAnimationFrame(animationId);
+                        animationId = null;
+                    }
+                } else if (animationId === null) {
                     animate();
                 }
             });
@@ -2513,62 +2520,74 @@
                 secondsElement.textContent = String(seconds).padStart(2, '0');
             }
             
-            // 立即更新一次，然后每秒更新
+            // 立即更新一次，然后每秒更新；页面不可见时停表，回来立刻校准
             updateCountdown();
-            setInterval(updateCountdown, 1000);
+            let countdownTimer = setInterval(updateCountdown, 1000);
+
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) {
+                    if (countdownTimer !== null) {
+                        clearInterval(countdownTimer);
+                        countdownTimer = null;
+                    }
+                } else if (countdownTimer === null) {
+                    updateCountdown();
+                    countdownTimer = setInterval(updateCountdown, 1000);
+                }
+            });
         }
         
         // 初始化打字机效果
-        function initTypingEffect() {
-            const text = "警告：本体验可能导致现实世界与虚拟世界边界模糊";
-            const typingElement = document.getElementById('typing-text');
-            if (!typingElement) return;
-            
+        // 系统是否开启了「减少动态效果」
+        function prefersReducedMotion() {
+            return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        }
+
+        // 统一的打字机：用 textContent 逐字推进，避免每次重解析 innerHTML
+        function typeInto(element, text, speed, delay) {
+            if (!element) return;
+
+            const cursor = document.createElement('span');
+            cursor.className = 'typing-cursor';
+            cursor.setAttribute('aria-hidden', 'true');
+
+            if (prefersReducedMotion()) {
+                element.textContent = text;
+                element.appendChild(cursor);
+                return;
+            }
+
             let i = 0;
-            
-            function typeWriter() {
+            function step() {
                 if (i < text.length) {
-                    typingElement.innerHTML += text.charAt(i);
-                    i++;
-                    setTimeout(typeWriter, 50);
+                    element.textContent = text.slice(0, ++i);
+                    setTimeout(step, speed);
                 } else {
-                    // 添加闪烁光标
-                    const cursor = document.createElement('span');
-                    cursor.className = 'typing-cursor';
-                    cursor.setAttribute('aria-hidden', 'true');
-                    typingElement.appendChild(cursor);
+                    element.appendChild(cursor);
                 }
             }
-            
-            // 延迟开始打字效果
-            setTimeout(typeWriter, 1000);
+
+            setTimeout(step, delay);
+        }
+
+        // 初始化打字机效果
+        function initTypingEffect() {
+            typeInto(
+                document.getElementById('typing-text'),
+                "警告：本体验可能导致现实世界与虚拟世界边界模糊",
+                50,
+                1000
+            );
         }
         
         // 初始化宣言
         function initManifesto() {
-            const manifestoText = document.getElementById('manifesto-text');
-            if (!manifestoText) return;
-            
-            const manifesto = "现实虽无魔法键，但你有改写日常的权限。今天，让我们以'玩心'为协议，把平凡世界调成彩蛋模式——毕竟最厉害的副本，叫'活着'。致敬所有未放弃探索的你我。愿我们永远相信，某个地方藏着下一把钥匙。";
-            
-            let i = 0;
-            
-            function typeManifesto() {
-                if (i < manifesto.length) {
-                    manifestoText.innerHTML += manifesto.charAt(i);
-                    i++;
-                    setTimeout(typeManifesto, 30);
-                } else {
-                    // 添加闪烁光标
-                    const cursor = document.createElement('span');
-                    cursor.className = 'typing-cursor';
-                    cursor.setAttribute('aria-hidden', 'true');
-                    manifestoText.appendChild(cursor);
-                }
-            }
-            
-            // 延迟开始打字效果
-            setTimeout(typeManifesto, 2000);
+            typeInto(
+                document.getElementById('manifesto-text'),
+                "现实虽无魔法键，但你有改写日常的权限。今天，让我们以'玩心'为协议，把平凡世界调成彩蛋模式——毕竟最厉害的副本，叫'活着'。致敬所有未放弃探索的你我。愿我们永远相信，某个地方藏着下一把钥匙。",
+                30,
+                2000
+            );
         }
         
         // 初始化页脚提示
@@ -2633,20 +2652,38 @@
             if (daysUntilElement) daysUntilElement.textContent = totalDays;
             
             // 更新全球玩家数量（模拟增长）
+            // 纯前端演示数字：只在内存里增长，离开页面时才写一次盘，避免每 5 秒一次同步 IO
+            function bumpGlobalGuesses() {
+                globalGuesses += Math.floor(Math.random() * 10);
+                if (globalGuessesElement) globalGuessesElement.textContent = formatNumber(globalGuesses);
+                // 全球玩家数与猜测数保持同一口径，避免两个数字互相矛盾
+                if (globalPlayersCount) globalPlayersCount.textContent = formatNumber(globalGuesses);
+            }
+
+            function persistGlobalGuesses() {
+                try {
+                    localStorage.setItem('globalGuesses', globalGuesses.toString());
+                } catch (e) {
+                    // 忽略存储错误
+                }
+            }
+
             if (globalPlayersCount) {
-                setInterval(() => {
-                    globalGuesses += Math.floor(Math.random() * 10);
-                    if (globalGuessesElement) globalGuessesElement.textContent = formatNumber(globalGuesses);
-                    
-                    try {
-                        localStorage.setItem('globalGuesses', globalGuesses.toString());
-                    } catch (e) {
-                        // 忽略存储错误
+                let globalTimer = setInterval(bumpGlobalGuesses, 5000);
+
+                document.addEventListener('visibilitychange', function () {
+                    if (document.hidden) {
+                        if (globalTimer !== null) {
+                            clearInterval(globalTimer);
+                            globalTimer = null;
+                        }
+                        persistGlobalGuesses();
+                    } else if (globalTimer === null) {
+                        globalTimer = setInterval(bumpGlobalGuesses, 5000);
                     }
-                    
-                    // 全球玩家数与猜测数保持同一口径，避免两个数字互相矛盾
-                    globalPlayersCount.textContent = formatNumber(globalGuesses);
-                }, 5000);
+                });
+
+                window.addEventListener('pagehide', persistGlobalGuesses);
             }
             
             // 日期滑块事件
@@ -3058,417 +3095,439 @@
         }
         
         // 初始化按钮交互
-        function initButtons() {
-            // 生成访问密钥
-            const generateKeyButton = document.getElementById('generate-key');
-            if (generateKeyButton) {
-                generateKeyButton.addEventListener('click', function() {
-                    // 重复点击时先清掉上一张卡片，避免多张同名 id 叠在一起导致关闭按钮失效
-                    document.querySelectorAll('.key-card-modal').forEach(function (el) { el.remove(); });
-                    const keys = [
-                        "RP1-2025-CLOUD-ACCESS",
-                        "OASIS-WAITING-GAME-2025",
-                        "READY-PLAYER-ONE-2025",
-                        "ANORAKS-LEGACY-20YR",
-                        "GLOBAL-WAIT-2025-2045",
-                        "ECHO-227-ENTER-2025",
-                        "JDH-082911-REALITY-PLUS",
-                        "PARZIVAL-2025-001"
-                    ];
-                    
-                    const randomKey = keys[Math.floor(Math.random() * keys.length)];
-                    const timestamp = new Date().toISOString().replace(/T/, ' ').replace(/\..+/, '');
-                    
-                    this.innerHTML = `<i class="fas fa-key" aria-hidden="true"></i> 密钥：${randomKey}`;
-                    this.style.backgroundColor = 'rgba(0, 255, 157, 0.2)';
-                    this.style.border = '1px solid var(--digital-green)';
-                    
-                    // 创建密钥显示卡片
-                    const keyCard = document.createElement('div');
-                    keyCard.className = 'key-card-modal';
-                    keyCard.style.cssText = `
-                        position: fixed;
-                        top: 50%;
-                        left: 50%;
-                        transform: translate(-50%, -50%);
-                        background-color: rgba(10, 10, 30, 0.95);
-                        border: 2px solid var(--neon-blue);
-                        border-radius: 15px;
-                        padding: 2rem;
-                        z-index: 1002;
-                        text-align: center;
-                        max-width: 90%;
-                        width: 400px;
-                        box-shadow: 0 0 30px rgba(0, 243, 255, 0.5);
-                        backdrop-filter: blur(10px);
-                    `;
-                    
-                    keyCard.innerHTML = `
-                        <h3 style="color: var(--neon-blue); margin-bottom: 1rem;">绿洲访问密钥已生成</h3>
-                        <div style="font-family: 'Orbitron', monospace; font-size: 1.5rem; color: var(--digital-green); margin: 1.5rem 0; padding: 1rem; background-color: rgba(0,0,0,0.5); border-radius: 5px;">${randomKey}</div>
-                        <p style="color: #aaaaff; margin-bottom: 1.5rem;">生成时间：${timestamp}</p>
-                        <p style="color: #ccccff; font-size: 0.9rem; margin-bottom: 1.5rem;">此密钥为虚拟访问凭证，代表你已获得绿洲"云版本"的进入权限和全球等待游戏参与资格。</p>
-                        <button class="key-card-close" type="button" style="background-color: var(--neon-blue); color: black; border: none; padding: 0.8rem 1.5rem; border-radius: 5px; cursor: pointer; font-weight: bold;">关闭</button>
-                    `;
-                    
-                    keyCard.setAttribute('role', 'dialog');
-                    keyCard.setAttribute('aria-labelledby', 'keycard-title');
-                    keyCard.setAttribute('aria-modal', 'true');
-                    
-                    document.body.appendChild(keyCard);
-                    
-                    // 关闭按钮事件
-                    const closeButton = keyCard.querySelector('.key-card-close');
-                    if (closeButton) {
-                        closeButton.addEventListener('click', function() {
-                            keyCard.remove();
-                        });
-                        
-                        // 键盘关闭支持
-                        closeButton.addEventListener('keydown', function(e) {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                keyCard.remove();
-                            }
-                        });
-                    }
-                    
-                    // 点击外部关闭
-                    keyCard.addEventListener('click', function(e) {
-                        if (e.target === this) {
-                            this.remove();
-                        }
-                    });
-                    
-                    // 聚焦到关闭按钮
-                    setTimeout(() => {
-                        if (closeButton) closeButton.focus();
-                    }, 10);
-                });
+        // 轻提示浮层
+        function showShareTip(message, isError) {
+            const tip = document.createElement('div');
+            tip.setAttribute('role', 'status');
+            tip.textContent = message;
+            tip.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:10000;' +
+                'padding:0.75rem 1.25rem;border-radius:8px;font-size:0.9rem;max-width:82vw;text-align:center;' +
+                'background:rgba(8,8,22,0.95);box-shadow:0 6px 24px rgba(0,0,0,0.5);' +
+                'border:1px solid ' + (isError ? 'rgba(255,90,90,0.65)' : 'rgba(0,243,255,0.5)') + ';' +
+                'color:' + (isError ? '#ff9e9e' : '#d7e6ff') + ';';
+            document.body.appendChild(tip);
+            setTimeout(function () {
+                if (tip.parentNode) tip.parentNode.removeChild(tip);
+            }, 2800);
+        }
 
-                // ESC 关闭密钥卡片（全局只挂一次，避免反复点击堆积监听）
-                document.addEventListener('keydown', function (e) {
-                    if (e.key !== 'Escape') return;
-                    document.querySelectorAll('.key-card-modal').forEach(function (el) { el.remove(); });
-                });
+        // 兜底复制：file:// 下 navigator.clipboard 常被禁用，用隐藏 textarea + execCommand
+        function legacyCopy(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;top:-1000px;left:-1000px;opacity:0;';
+                document.body.appendChild(ta);
+                ta.select();
+                ta.setSelectionRange(0, ta.value.length);
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+            } catch (e) {
+                return false;
             }
-            
-            // 「把公告日存进日历」：纯前端生成 .ics，不依赖任何服务器
-            const calendarButton = document.getElementById('save-to-calendar');
-            if (calendarButton) {
-                const ICS_LABEL = '<i class="fas fa-calendar-plus" aria-hidden="true"></i> 把 2045年12月8日 存进日历';
+        }
 
-                calendarButton.addEventListener('click', function () {
-                    const btn = this;
-                    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-                    const lines = [
-                        'BEGIN:VCALENDAR',
-                        'VERSION:2.0',
-                        'PRODID:-//Oasis Tribute//CN',
-                        'CALSCALE:GREGORIAN',
-                        'METHOD:PUBLISH',
-                        'BEGIN:VEVENT',
-                        'UID:oasis-2045-1208@oasis-tribute',
-                        'DTSTAMP:' + stamp,
-                        'DTSTART:20451208T010000Z',
-                        'DTEND:20451208T020000Z',
-                        'SUMMARY:绿洲最终上线日期公告',
-                        'DESCRIPTION:绿洲公告日 2045-12-08',
-                        'LOCATION:https://sakura-aurora.github.io/Game-Utopia/',
-                        'BEGIN:VALARM',
-                        'TRIGGER:-PT24H',
-                        'ACTION:DISPLAY',
-                        'DESCRIPTION:明天揭晓最终上线日期',
-                        'END:VALARM',
-                        'END:VEVENT',
-                        'END:VCALENDAR'
-                    ];
-
-                    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-                    const href = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = href;
-                    link.download = '绿洲-2045年12月8日-公告日.ics';
-                    document.body.appendChild(link);
-                    link.click();
-
-                    setTimeout(function () {
-                        if (link.parentNode) link.parentNode.removeChild(link);
-                        URL.revokeObjectURL(href);
-                    }, 5000);
-
-                    btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> 已生成，打开就能加入日历';
-                    btn.style.backgroundColor = 'rgba(0, 255, 157, 0.16)';
-                    btn.style.borderColor = 'var(--digital-green)';
-                    btn.style.color = 'var(--digital-green)';
-
-                    setTimeout(function () {
-                        btn.innerHTML = ICS_LABEL;
-                        btn.style.backgroundColor = '';
-                        btn.style.borderColor = '';
-                        btn.style.color = '';
-                    }, 4000);
-                });
-            }
-
-            // 分享：微博 / Twitter 真实跳转，微信为真实复制链接（含 file:// 回退方案）
-            const shareButtons = {
-                wechat: document.getElementById('share-wechat'),
-                weibo: document.getElementById('share-weibo'),
-                twitter: document.getElementById('share-twitter')
-            };
-
-            const SHARE_TEXT = '#绿洲等待游戏# 2045年12月8日，绿洲揭晓最终上线日期。我押上了自己的答案，你押哪天？';
-
-            // 轻提示浮层
-            function showShareTip(message, isError) {
-                const tip = document.createElement('div');
-                tip.setAttribute('role', 'status');
-                tip.textContent = message;
-                tip.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:10000;' +
-                    'padding:0.75rem 1.25rem;border-radius:8px;font-size:0.9rem;max-width:82vw;text-align:center;' +
-                    'background:rgba(8,8,22,0.95);box-shadow:0 6px 24px rgba(0,0,0,0.5);' +
-                    'border:1px solid ' + (isError ? 'rgba(255,90,90,0.65)' : 'rgba(0,243,255,0.5)') + ';' +
-                    'color:' + (isError ? '#ff9e9e' : '#d7e6ff') + ';';
-                document.body.appendChild(tip);
-                setTimeout(function () {
-                    if (tip.parentNode) tip.parentNode.removeChild(tip);
-                }, 2800);
-            }
-
-            // 兜底复制：file:// 下 navigator.clipboard 常被禁用，用隐藏 textarea + execCommand
-            function legacyCopy(text) {
-                try {
-                    const ta = document.createElement('textarea');
-                    ta.value = text;
-                    ta.setAttribute('readonly', '');
-                    ta.style.cssText = 'position:fixed;top:-1000px;left:-1000px;opacity:0;';
-                    document.body.appendChild(ta);
-                    ta.select();
-                    ta.setSelectionRange(0, ta.value.length);
-                    const ok = document.execCommand('copy');
-                    document.body.removeChild(ta);
-                    return ok;
-                } catch (e) {
-                    return false;
-                }
-            }
-
-            function copyText(text) {
-                return new Promise(function (resolve) {
-                    if (navigator.clipboard && window.isSecureContext) {
-                        navigator.clipboard.writeText(text)
-                            .then(function () { resolve(true); })
-                            .catch(function () { resolve(legacyCopy(text)); });
-                    } else {
-                        resolve(legacyCopy(text));
-                    }
-                });
-            }
-
-            function openShareWindow(url) {
-                const win = window.open(url, '_blank', 'noopener,noreferrer');
-                if (!win) showShareTip('浏览器拦截了弹窗，请允许本页弹出窗口后重试', true);
-            }
-
-            if (shareButtons.wechat) {
-                shareButtons.wechat.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    copyText(location.href).then(function (ok) {
-                        if (ok) {
-                            showShareTip('已复制本页链接，粘贴到微信即可发送给好友', false);
-                        } else {
-                            showShareTip('复制被浏览器挡下了，请手动复制地址栏链接', true);
-                        }
-                    });
-                });
-            }
-
-            if (shareButtons.weibo) {
-                shareButtons.weibo.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    openShareWindow('https://service.weibo.com/share/share.php?url=' +
-                        encodeURIComponent(location.href) + '&title=' + encodeURIComponent(SHARE_TEXT));
-                });
-            }
-
-            if (shareButtons.twitter) {
-                shareButtons.twitter.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    openShareWindow('https://twitter.com/intent/tweet?text=' + encodeURIComponent(SHARE_TEXT) +
-                        '&url=' + encodeURIComponent(location.href));
-                });
-            }
-
-            // 生成分享图片：真的用 canvas 画一张 1080×1440 的 PNG 并触发下载
-            function roundRect(ctx, x, y, w, h, r) {
-                ctx.beginPath();
-                ctx.moveTo(x + r, y);
-                ctx.lineTo(x + w - r, y);
-                ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-                ctx.lineTo(x + w, y + h - r);
-                ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-                ctx.lineTo(x + r, y + h);
-                ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-                ctx.lineTo(x, y + r);
-                ctx.quadraticCurveTo(x, y, x + r, y);
-                ctx.closePath();
-            }
-
-            function buildShareCard(callback) {
-                const W = 1080;
-                const H = 1440;
-                const canvas = document.createElement('canvas');
-                canvas.width = W;
-                canvas.height = H;
-                const ctx = canvas.getContext('2d');
-                if (!ctx) { callback(null, null); return; }
-
-                const guessEl = document.getElementById('selected-date');
-                const daysEl = document.getElementById('days');
-                const guessText = guessEl && guessEl.textContent ? guessEl.textContent.trim() : '2045-12-08';
-                const daysText = daysEl && daysEl.textContent ? daysEl.textContent.trim() : '';
-
-                // 背景
-                const bg = ctx.createLinearGradient(0, 0, 0, H);
-                bg.addColorStop(0, '#05050f');
-                bg.addColorStop(0.6, '#0a0a24');
-                bg.addColorStop(1, '#140030');
-                ctx.fillStyle = bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // 网格
-                ctx.strokeStyle = 'rgba(0, 243, 255, 0.07)';
-                ctx.lineWidth = 1;
-                for (let x = 0; x <= W; x += 60) {
-                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-                }
-                for (let y = 0; y <= H; y += 60) {
-                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-                }
-
-                // 霓虹边框
-                ctx.strokeStyle = 'rgba(0, 243, 255, 0.55)';
-                ctx.lineWidth = 3;
-                roundRect(ctx, 48, 48, W - 96, H - 96, 24);
-                ctx.stroke();
-
-                ctx.textAlign = 'center';
-                const CN = '"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif';
-
-                ctx.font = '500 30px ' + CN;
-                ctx.fillStyle = 'rgba(0, 243, 255, 0.85)';
-                ctx.fillText('OASIS · 云上线纪念日', W / 2, 170);
-
-                ctx.save();
-                ctx.shadowColor = 'rgba(255, 0, 255, 0.65)';
-                ctx.shadowBlur = 36;
-                ctx.font = '700 84px ' + CN;
-                ctx.fillStyle = '#ffffff';
-                ctx.fillText('绿洲 · 等待游戏', W / 2, 320);
-                ctx.restore();
-
-                ctx.font = '400 34px ' + CN;
-                ctx.fillStyle = 'rgba(210, 220, 255, 0.8)';
-                ctx.fillText('2025年12月8日 立此存照', W / 2, 390);
-
-                ctx.strokeStyle = 'rgba(255, 0, 255, 0.35)';
-                ctx.lineWidth = 2;
-                ctx.beginPath(); ctx.moveTo(180, 450); ctx.lineTo(W - 180, 450); ctx.stroke();
-
-                ctx.font = '400 36px ' + CN;
-                ctx.fillStyle = 'rgba(180, 195, 235, 0.85)';
-                ctx.fillText('我的猜测：绿洲正式服上线于', W / 2, 560);
-
-                ctx.save();
-                ctx.shadowColor = 'rgba(0, 243, 255, 0.7)';
-                ctx.shadowBlur = 30;
-                ctx.font = '700 110px ' + CN;
-                ctx.fillStyle = '#00f3ff';
-                ctx.fillText(guessText, W / 2, 700);
-                ctx.restore();
-
-                ctx.font = '400 34px ' + CN;
-                ctx.fillStyle = 'rgba(180, 195, 235, 0.85)';
-                ctx.fillText('距离 2045年12月8日 揭晓还有', W / 2, 820);
-
-                ctx.save();
-                ctx.shadowColor = 'rgba(0, 255, 157, 0.6)';
-                ctx.shadowBlur = 26;
-                ctx.font = '700 96px ' + CN;
-                ctx.fillStyle = '#00ff9d';
-                ctx.fillText((daysText || '000') + ' 天', W / 2, 940);
-                ctx.restore();
-
-                ctx.font = '400 30px ' + CN;
-                ctx.fillStyle = 'rgba(170, 170, 255, 0.85)';
-                ctx.fillText('完整《绿洲》测试服及唯一正式服，', W / 2, 1080);
-                ctx.fillText('将于 2045年12月8日 另行公告，届时揭晓最终上线日期。', W / 2, 1130);
-
-                ctx.font = '400 28px ' + CN;
-                ctx.fillStyle = 'rgba(140, 150, 190, 0.8)';
-                ctx.fillText('#绿洲全球等待游戏 · 全球玩家共同等待', W / 2, 1250);
-
-                ctx.font = '400 24px ' + CN;
-                ctx.fillStyle = 'rgba(120, 130, 170, 0.7)';
-                ctx.fillText('粉丝致敬作品 · 非官方 · 仅供娱乐', W / 2, 1320);
-
-                if (canvas.toBlob) {
-                    canvas.toBlob(function (blob) {
-                        callback(blob, blob ? null : canvas.toDataURL('image/png'));
-                    }, 'image/png');
+        function copyText(text) {
+            return new Promise(function (resolve) {
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text)
+                        .then(function () { resolve(true); })
+                        .catch(function () { resolve(legacyCopy(text)); });
                 } else {
-                    callback(null, canvas.toDataURL('image/png'));
+                    resolve(legacyCopy(text));
                 }
+            });
+        }
+
+        function openShareWindow(url) {
+            const win = window.open(url, '_blank', 'noopener,noreferrer');
+            if (!win) showShareTip('浏览器拦截了弹窗，请允许本页弹出窗口后重试', true);
+        }
+
+
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        function buildShareCard(callback) {
+            const W = 1080;
+            const H = 1440;
+            const canvas = document.createElement('canvas');
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { callback(null, null); return; }
+
+            const guessEl = document.getElementById('selected-date');
+            const daysEl = document.getElementById('days');
+            const guessText = guessEl && guessEl.textContent ? guessEl.textContent.trim() : '2045-12-08';
+            const daysText = daysEl && daysEl.textContent ? daysEl.textContent.trim() : '';
+
+            // 背景
+            const bg = ctx.createLinearGradient(0, 0, 0, H);
+            bg.addColorStop(0, '#05050f');
+            bg.addColorStop(0.6, '#0a0a24');
+            bg.addColorStop(1, '#140030');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            // 网格
+            ctx.strokeStyle = 'rgba(0, 243, 255, 0.07)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= W; x += 60) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+            }
+            for (let y = 0; y <= H; y += 60) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
             }
 
-            // 分享图片按钮改为弹出二维码；长图下载移入弹窗内的按钮
-            const downloadCardButton = document.getElementById('download-card');
-            if (downloadCardButton) {
-                downloadCardButton.addEventListener('click', function () {
-                    const btn = this;
-                    const original = btn.innerHTML;
-                    btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> 生成中...';
-                    btn.disabled = true;
+            // 霓虹边框
+            ctx.strokeStyle = 'rgba(0, 243, 255, 0.55)';
+            ctx.lineWidth = 3;
+            roundRect(ctx, 48, 48, W - 96, H - 96, 24);
+            ctx.stroke();
 
-                    setTimeout(function () {
-                        buildShareCard(function (blob, dataUrl) {
-                            if (!blob && !dataUrl) {
-                                btn.innerHTML = original;
-                                btn.disabled = false;
-                                showShareTip('当前浏览器不支持画布导出，请改用系统截图', true);
-                                return;
-                            }
+            ctx.textAlign = 'center';
+            const CN = '"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif';
 
-                            const guessEl = document.getElementById('selected-date');
-                            const guessText = guessEl && guessEl.textContent ? guessEl.textContent.trim() : 'share';
-                            const href = blob ? URL.createObjectURL(blob) : dataUrl;
+            ctx.font = '500 30px ' + CN;
+            ctx.fillStyle = 'rgba(0, 243, 255, 0.85)';
+            ctx.fillText('OASIS · 云上线纪念日', W / 2, 170);
 
-                            const link = document.createElement('a');
-                            link.href = href;
-                            link.download = '绿洲-等待游戏-' + guessText + '.png';
-                            document.body.appendChild(link);
-                            link.click();
+            ctx.save();
+            ctx.shadowColor = 'rgba(255, 0, 255, 0.65)';
+            ctx.shadowBlur = 36;
+            ctx.font = '700 84px ' + CN;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('绿洲 · 等待游戏', W / 2, 320);
+            ctx.restore();
 
-                            setTimeout(function () {
-                                if (link.parentNode) link.parentNode.removeChild(link);
-                                if (blob) URL.revokeObjectURL(href);
-                            }, 5000);
+            ctx.font = '400 34px ' + CN;
+            ctx.fillStyle = 'rgba(210, 220, 255, 0.8)';
+            ctx.fillText('2025年12月8日 立此存照', W / 2, 390);
 
-                            btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> 图片已生成';
-                            btn.style.backgroundColor = 'rgba(0, 255, 157, 0.2)';
-                            btn.style.color = 'var(--digital-green)';
-                            showShareTip('分享图片已生成，已开始下载', false);
+            ctx.strokeStyle = 'rgba(255, 0, 255, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(180, 450); ctx.lineTo(W - 180, 450); ctx.stroke();
 
-                            setTimeout(function () {
-                                btn.innerHTML = original;
-                                btn.style.backgroundColor = '';
-                                btn.style.color = '';
-                                btn.disabled = false;
-                            }, 3200);
-                        });
-                    }, 60);
+            ctx.font = '400 36px ' + CN;
+            ctx.fillStyle = 'rgba(180, 195, 235, 0.85)';
+            ctx.fillText('我的猜测：绿洲正式服上线于', W / 2, 560);
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 243, 255, 0.7)';
+            ctx.shadowBlur = 30;
+            ctx.font = '700 110px ' + CN;
+            ctx.fillStyle = '#00f3ff';
+            ctx.fillText(guessText, W / 2, 700);
+            ctx.restore();
+
+            ctx.font = '400 34px ' + CN;
+            ctx.fillStyle = 'rgba(180, 195, 235, 0.85)';
+            ctx.fillText('距离 2045年12月8日 揭晓还有', W / 2, 820);
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 255, 157, 0.6)';
+            ctx.shadowBlur = 26;
+            ctx.font = '700 96px ' + CN;
+            ctx.fillStyle = '#00ff9d';
+            ctx.fillText((daysText || '000') + ' 天', W / 2, 940);
+            ctx.restore();
+
+            ctx.font = '400 30px ' + CN;
+            ctx.fillStyle = 'rgba(170, 170, 255, 0.85)';
+            ctx.fillText('完整《绿洲》测试服及唯一正式服，', W / 2, 1080);
+            ctx.fillText('将于 2045年12月8日 另行公告，届时揭晓最终上线日期。', W / 2, 1130);
+
+            ctx.font = '400 28px ' + CN;
+            ctx.fillStyle = 'rgba(140, 150, 190, 0.8)';
+            ctx.fillText('#绿洲全球等待游戏 · 全球玩家共同等待', W / 2, 1250);
+
+            ctx.font = '400 24px ' + CN;
+            ctx.fillStyle = 'rgba(120, 130, 170, 0.7)';
+            ctx.fillText('粉丝致敬作品 · 非官方 · 仅供娱乐', W / 2, 1320);
+
+            if (canvas.toBlob) {
+                canvas.toBlob(function (blob) {
+                    callback(blob, blob ? null : canvas.toDataURL('image/png'));
+                }, 'image/png');
+            } else {
+                callback(null, canvas.toDataURL('image/png'));
+            }
+        }
+
+
+        // 生成访问密钥（含重复点击清理，避免多张卡片同名 id 叠加）
+        function initKeyCard() {
+        // 生成访问密钥
+        const generateKeyButton = document.getElementById('generate-key');
+        if (generateKeyButton) {
+            generateKeyButton.addEventListener('click', function() {
+                // 重复点击时先清掉上一张卡片，避免多张同名 id 叠在一起导致关闭按钮失效
+                document.querySelectorAll('.key-card-modal').forEach(function (el) { el.remove(); });
+                const keys = [
+                    "RP1-2025-CLOUD-ACCESS",
+                    "OASIS-WAITING-GAME-2025",
+                    "READY-PLAYER-ONE-2025",
+                    "ANORAKS-LEGACY-20YR",
+                    "GLOBAL-WAIT-2025-2045",
+                    "ECHO-227-ENTER-2025",
+                    "JDH-082911-REALITY-PLUS",
+                    "PARZIVAL-2025-001"
+                ];
+                
+                const randomKey = keys[Math.floor(Math.random() * keys.length)];
+                const timestamp = new Date().toISOString().replace(/T/, ' ').replace(/\..+/, '');
+                
+                this.innerHTML = `<i class="fas fa-key" aria-hidden="true"></i> 密钥：${randomKey}`;
+                this.style.backgroundColor = 'rgba(0, 255, 157, 0.2)';
+                this.style.border = '1px solid var(--digital-green)';
+                
+                // 创建密钥显示卡片
+                const keyCard = document.createElement('div');
+                keyCard.className = 'key-card-modal';
+                keyCard.style.cssText = `
+                    position: fixed;
+                    top: 50%;
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background-color: rgba(10, 10, 30, 0.95);
+                    border: 2px solid var(--neon-blue);
+                    border-radius: 15px;
+                    padding: 2rem;
+                    z-index: 1002;
+                    text-align: center;
+                    max-width: 90%;
+                    width: 400px;
+                    box-shadow: 0 0 30px rgba(0, 243, 255, 0.5);
+                    backdrop-filter: blur(10px);
+                `;
+                
+                keyCard.innerHTML = `
+                    <h3 style="color: var(--neon-blue); margin-bottom: 1rem;">绿洲访问密钥已生成</h3>
+                    <div style="font-family: 'Orbitron', monospace; font-size: 1.5rem; color: var(--digital-green); margin: 1.5rem 0; padding: 1rem; background-color: rgba(0,0,0,0.5); border-radius: 5px;">${randomKey}</div>
+                    <p style="color: #aaaaff; margin-bottom: 1.5rem;">生成时间：${timestamp}</p>
+                    <p style="color: #ccccff; font-size: 0.9rem; margin-bottom: 1.5rem;">此密钥为虚拟访问凭证，代表你已获得绿洲"云版本"的进入权限和全球等待游戏参与资格。</p>
+                    <button class="key-card-close" type="button" style="background-color: var(--neon-blue); color: black; border: none; padding: 0.8rem 1.5rem; border-radius: 5px; cursor: pointer; font-weight: bold;">关闭</button>
+                `;
+                
+                keyCard.setAttribute('role', 'dialog');
+                keyCard.setAttribute('aria-labelledby', 'keycard-title');
+                keyCard.setAttribute('aria-modal', 'true');
+                
+                document.body.appendChild(keyCard);
+                
+                // 关闭按钮事件
+                const closeButton = keyCard.querySelector('.key-card-close');
+                if (closeButton) {
+                    closeButton.addEventListener('click', function() {
+                        keyCard.remove();
+                    });
+                    
+                    // 键盘关闭支持
+                    closeButton.addEventListener('keydown', function(e) {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            keyCard.remove();
+                        }
+                    });
+                }
+                
+                // 点击外部关闭
+                keyCard.addEventListener('click', function(e) {
+                    if (e.target === this) {
+                        this.remove();
+                    }
                 });
+                
+                // 聚焦到关闭按钮
+                setTimeout(() => {
+                    if (closeButton) closeButton.focus();
+                }, 10);
+            });
+
+            // ESC 关闭密钥卡片（全局只挂一次，避免反复点击堆积监听）
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'Escape') return;
+                document.querySelectorAll('.key-card-modal').forEach(function (el) { el.remove(); });
+            });
+        }
+        
+        }
+
+        // 把公告日存进日历：纯前端生成 .ics
+        function initCalendarExport() {
+        // 「把公告日存进日历」：纯前端生成 .ics，不依赖任何服务器
+        const calendarButton = document.getElementById('save-to-calendar');
+        if (calendarButton) {
+            const ICS_LABEL = '<i class="fas fa-calendar-plus" aria-hidden="true"></i> 把 2045年12月8日 存进日历';
+
+            calendarButton.addEventListener('click', function () {
+                const btn = this;
+                const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+                const lines = [
+                    'BEGIN:VCALENDAR',
+                    'VERSION:2.0',
+                    'PRODID:-//Oasis Tribute//CN',
+                    'CALSCALE:GREGORIAN',
+                    'METHOD:PUBLISH',
+                    'BEGIN:VEVENT',
+                    'UID:oasis-2045-1208@oasis-tribute',
+                    'DTSTAMP:' + stamp,
+                    'DTSTART:20451208T010000Z',
+                    'DTEND:20451208T020000Z',
+                    'SUMMARY:绿洲最终上线日期公告',
+                    'DESCRIPTION:绿洲公告日 2045-12-08',
+                    'LOCATION:https://sakura-aurora.github.io/Game-Utopia/',
+                    'BEGIN:VALARM',
+                    'TRIGGER:-PT24H',
+                    'ACTION:DISPLAY',
+                    'DESCRIPTION:明天揭晓最终上线日期',
+                    'END:VALARM',
+                    'END:VEVENT',
+                    'END:VCALENDAR'
+                ];
+
+                const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+                const href = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = href;
+                link.download = '绿洲-2045年12月8日-公告日.ics';
+                document.body.appendChild(link);
+                link.click();
+
+                setTimeout(function () {
+                    if (link.parentNode) link.parentNode.removeChild(link);
+                    URL.revokeObjectURL(href);
+                }, 5000);
+
+                btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> 已生成，打开就能加入日历';
+                btn.style.backgroundColor = 'rgba(0, 255, 157, 0.16)';
+                btn.style.borderColor = 'var(--digital-green)';
+                btn.style.color = 'var(--digital-green)';
+
+                setTimeout(function () {
+                    btn.innerHTML = ICS_LABEL;
+                    btn.style.backgroundColor = '';
+                    btn.style.borderColor = '';
+                    btn.style.color = '';
+                }, 4000);
+            });
+        }
+
+        }
+
+        // 社交分享按钮
+        function initShareButtons() {
+        // 分享：微博 / Twitter 真实跳转，微信为真实复制链接（含 file:// 回退方案）
+        const shareButtons = {
+            wechat: document.getElementById('share-wechat'),
+            weibo: document.getElementById('share-weibo'),
+            twitter: document.getElementById('share-twitter')
+        };
+
+        const SHARE_TEXT = '#绿洲等待游戏# 2045年12月8日，绿洲揭晓最终上线日期。我押上了自己的答案，你押哪天？';
+
+        if (shareButtons.wechat) {
+            shareButtons.wechat.addEventListener('click', function (e) {
+                e.preventDefault();
+                copyText(location.href).then(function (ok) {
+                    if (ok) {
+                        showShareTip('已复制本页链接，粘贴到微信即可发送给好友', false);
+                    } else {
+                        showShareTip('复制被浏览器挡下了，请手动复制地址栏链接', true);
+                    }
+                });
+            });
+        }
+
+        if (shareButtons.weibo) {
+            shareButtons.weibo.addEventListener('click', function (e) {
+                e.preventDefault();
+                openShareWindow('https://service.weibo.com/share/share.php?url=' +
+                    encodeURIComponent(location.href) + '&title=' + encodeURIComponent(SHARE_TEXT));
+            });
+        }
+
+        if (shareButtons.twitter) {
+            shareButtons.twitter.addEventListener('click', function (e) {
+                e.preventDefault();
+                openShareWindow('https://twitter.com/intent/tweet?text=' + encodeURIComponent(SHARE_TEXT) +
+                    '&url=' + encodeURIComponent(location.href));
+            });
+        }
+
+        }
+
+        // 分享长图导出
+        function initShareImageExport() {
+        // 分享图片按钮改为弹出二维码；长图下载移入弹窗内的按钮
+        const downloadCardButton = document.getElementById('download-card');
+        if (downloadCardButton) {
+            downloadCardButton.addEventListener('click', function () {
+                const btn = this;
+                const original = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> 生成中...';
+                btn.disabled = true;
+
+                setTimeout(function () {
+                    buildShareCard(function (blob, dataUrl) {
+                        if (!blob && !dataUrl) {
+                            btn.innerHTML = original;
+                            btn.disabled = false;
+                            showShareTip('当前浏览器不支持画布导出，请改用系统截图', true);
+                            return;
+                        }
+
+                        const guessEl = document.getElementById('selected-date');
+                        const guessText = guessEl && guessEl.textContent ? guessEl.textContent.trim() : 'share';
+                        const href = blob ? URL.createObjectURL(blob) : dataUrl;
+
+                        const link = document.createElement('a');
+                        link.href = href;
+                        link.download = '绿洲-等待游戏-' + guessText + '.png';
+                        document.body.appendChild(link);
+                        link.click();
+
+                        setTimeout(function () {
+                            if (link.parentNode) link.parentNode.removeChild(link);
+                            if (blob) URL.revokeObjectURL(href);
+                        }, 5000);
+
+                        btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> 图片已生成';
+                        btn.style.backgroundColor = 'rgba(0, 255, 157, 0.2)';
+                        btn.style.color = 'var(--digital-green)';
+                        showShareTip('分享图片已生成，已开始下载', false);
+
+                        setTimeout(function () {
+                            btn.innerHTML = original;
+                            btn.style.backgroundColor = '';
+                            btn.style.color = '';
+                            btn.disabled = false;
+                        }, 3200);
+                    });
+                }, 60);
+            });
+        }
             }
+
+        // 所有交互按钮的入口：只做编排，细节在各自 init* 里
+        function initButtons() {
+            initKeyCard();
+            initCalendarExport();
+            initShareButtons();
+            initShareImageExport();
         }
 
         // 辅助函数：格式化日期
@@ -3484,37 +3543,6 @@
             return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
         }
     </script>
-<script>
-// 网页基础防盗脚本
-(function() {
-    // 1. 禁用右键菜单（防止右键另存为、查看源代码等）
-    document.addEventListener('contextmenu', function(e) {
-        e.preventDefault();
-        showCopyrightAlert();
-    });
-    
-    // 2. 禁用文字选择（防止直接复制文字内容）
-    document.addEventListener('selectstart', function(e) {
-        e.preventDefault();
-    });
-    
-    // 3. 禁用拖拽（防止用户将图片直接拖拽出浏览器保存）
-    document.addEventListener('dragstart', function(e) {
-        if (e.target.tagName === 'IMG') {
-            e.preventDefault();
-        }
-    });
-    
-    // 显示提示信息
-    function showCopyrightAlert() {
-        // 可以修改这里的提示文字
-        alert('⛔ 本页面为精心制作的粉丝作品，版权归创作者所有。\n\n请尊重原创，勿随意复制内容或资源。感谢您的理解与支持！');
-    }
-    
-    console.log('%c🔒 版权保护已启用', 'color: #00ff9d; font-size: 14px; font-weight: bold;');
-    console.log('%c尊重原创，请勿擅自复制本页代码及设计。', 'color: #ccccff;');
-})();
-</script>
     <script>
     /* ================= 二维码分享弹窗 + 每日现实任务系统 ================= */
     (function () {
